@@ -82,7 +82,7 @@ export function SessionStats({ detail, paper }: SessionStatsProps) {
   const totalSources  = Object.values(sourceCounts).reduce((a: number, b) => a + Number(b), 0);
 
   const debates     = paper?.debate_rounds    ?? 0;
-  const citations   = paper?.verified_citations ?? 0;
+  const citations   = paper?.bibliography?.filter(item => item.metadata_complete).length ?? 0;
   const gapCount    = paper?.gaps?.length      ?? 0;
   const bibCount    = paper?.bibliography?.length ?? 0;
   const compliance  = paper?.format_compliance;
@@ -145,9 +145,9 @@ export function SessionStats({ detail, paper }: SessionStatsProps) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         <StatCard
           icon={ShieldCheck}
-          label="Citations Verified"
+          label="Complete metadata"
           value={bibCount > 0 ? `${citations} / ${bibCount}` : citations}
-          sub={bibCount > 0 && citations === bibCount ? '100% metadata verified' : `${Math.max(0, bibCount - citations)} web sources`}
+          sub="Check claims against the original sources"
         />
         <StatCard
           icon={FileText}

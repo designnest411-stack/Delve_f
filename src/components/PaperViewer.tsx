@@ -21,7 +21,7 @@ import type { PaperResult } from '../types';
 
 interface PaperViewerProps {
   sessionId: string | null;
-  isComplete: boolean;
+  error: string | null;
   paper?: PaperResult | null;
 }
 
@@ -61,42 +61,20 @@ function extractHeadings(markdown: string) {
     .slice(0, 36);
 }
 
-export function PaperViewer({ sessionId, isComplete, paper: paperProp }: PaperViewerProps) {
-  const [paper, setPaper] = useState<PaperResult | null>(paperProp ?? null);
-  const [loading, setLoading] = useState(false);
+export function PaperViewer({ sessionId, error, paper }: PaperViewerProps) {
+  const loading = !paper && !error;
   const [copied, setCopied] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadingLatex, setDownloadingLatex] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [activeHeadingId, setActiveHeadingId] = useState<string>('top');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOutlineOpen, setMobileOutlineOpen] = useState(false);
 
-  const [selectedFormat, setSelectedFormat] = useState<PublicationFormat>(() => {
-    const raw = String(paperProp?.paper_format || 'ieee').toLowerCase();
-    if (raw === 'acm' || raw === 'apa' || raw === 'mla') return raw;
-    return 'ieee';
-  });
-
+  const [selectedFormat, setSelectedFormat] = useState<PublicationFormat>('ieee');
   useEffect(() => {
-    if (paperProp) {
-      setPaper(paperProp);
-      const raw = String(paperProp.paper_format || 'ieee').toLowerCase();
-      if (raw === 'acm' || raw === 'apa' || raw === 'mla') setSelectedFormat(raw);
-      return;
-    }
-    if (!sessionId || !isComplete) return;
-    setLoading(true);
-    setError(null);
-    api.getPaper(sessionId)
-      .then((data) => {
-        setPaper(data);
-        const raw = String(data.paper_format || 'ieee').toLowerCase();
-        if (raw === 'acm' || raw === 'apa' || raw === 'mla') setSelectedFormat(raw);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load paper'))
-      .finally(() => setLoading(false));
-  }, [sessionId, isComplete, paperProp]);
+    const format = paper?.paper_format?.toLowerCase();
+    setSelectedFormat(format === 'acm' || format === 'apa' || format === 'mla' ? format : 'ieee');
+  }, [paper?.paper_format]);
 
   const manuscript = paper?.final_draft || paper?.paper || '';
   const headings = useMemo(() => extractHeadings(manuscript), [manuscript]);
@@ -240,7 +218,7 @@ export function PaperViewer({ sessionId, isComplete, paper: paperProp }: PaperVi
     },
   };
 
-  if (!sessionId || (!isComplete && !loading)) {
+  if (!sessionId) {
     return (
       <div className="flex h-full items-center justify-center px-4">
         <div className="max-w-sm text-center">
@@ -343,7 +321,7 @@ export function PaperViewer({ sessionId, isComplete, paper: paperProp }: PaperVi
           <div className="hidden lg:flex items-center gap-1.5 ml-2">
             <span className="badge badge-green">
               <CheckCircle2 size={12} className="mr-1" />
-              Verified ({paper.verified_citations ?? paper.bibliography?.length ?? 0} Citations)
+              {paper.bibliography?.length ?? 0} sources
             </span>
             <span className="badge">
               Debate ({paper.debate_rounds ?? 2} Rounds)
@@ -367,7 +345,7 @@ export function PaperViewer({ sessionId, isComplete, paper: paperProp }: PaperVi
             type="button" 
             onClick={handleDownloadLatex} 
             className="control-button text-[13px]"
-            title="Download complete LaTeX source, .bib and figures (.zip)"
+            title="Download LaTeX source and bibliography (.zip)"
             disabled={downloadingLatex}
           >
             <FileCode className="h-3.5 w-3.5 text-ink-soft" />
@@ -457,7 +435,7 @@ export function PaperViewer({ sessionId, isComplete, paper: paperProp }: PaperVi
             {/* Sidebar Footer */}
             <div className="p-2.5 border-t border-line text-[11px] text-ink-mute flex items-center justify-between shrink-0 bg-surface-subtle">
               <span className="font-mono uppercase">{selectedFormat.toUpperCase()} Mode</span>
-              <span>{paper.verified_citations ?? paper.bibliography?.length ?? 0} refs</span>
+              <span>{paper.bibliography?.length ?? 0} refs</span>
             </div>
           </aside>
         )}
@@ -466,52 +444,9 @@ export function PaperViewer({ sessionId, isComplete, paper: paperProp }: PaperVi
         <div id="paper-scroll-container" className="flex-1 overflow-y-auto px-4 sm:px-8 md:px-12 py-6 sm:py-8 bg-canvas">
           <div className="mx-auto max-w-[940px]">
             <div className="card p-6 sm:p-10 md:p-14 shadow-sm border border-line bg-surface">
-              {/* Format-Specific Live Decoration Header */}
-              {selectedFormat === 'ieee' && (
-                <div className="mb-6 pb-4 border-b border-line text-center">
-                  <div className="text-[11px] font-mono text-ink-mute uppercase tracking-widest mb-1">
-                    IEEE Publication Specification (IEEEtran Standard • 2-Column PDF Export)
-                  </div>
-                  <div className="grid grid-cols-2 gap-4 text-xs text-ink-soft italic mt-3">
-                    <div>Primary Author Division<br/><span className="text-[11px] not-italic text-ink-mute">Autonomous Academic Research</span></div>
-                    <div>Proposer-Critic Deliberation Core<br/><span className="text-[11px] not-italic text-ink-mute">Delve Academic Network</span></div>
-                  </div>
-                </div>
-              )}
-
-              {selectedFormat === 'acm' && (
-                <div className="mb-6 pb-4 border-b border-line">
-                  <div className="text-[11px] font-mono text-ink-mute uppercase tracking-widest mb-1">
-                    ACM Conference Proceedings (acmart Sigconf • 2-Column PDF Export)
-                  </div>
-                  <div className="p-3 bg-surface-subtle border border-line rounded text-xs mt-2 text-ink-soft">
-                    <strong className="text-ink">CCS CONCEPTS:</strong> • Computing methodologies → Artificial intelligence; Machine learning; Information systems → Information retrieval.
-                  </div>
-                </div>
-              )}
-
-              {selectedFormat === 'apa' && (
-                <div className="mb-6 pb-4 border-b border-line text-center">
-                  <div className="text-xs font-mono text-ink-mute tracking-widest uppercase mb-4 text-right">
-                    RUNNING HEAD: {headings[0]?.text?.toUpperCase().slice(0, 35) || 'RESEARCH MANUSCRIPT'} 1
-                  </div>
-                  <div className="text-xs text-ink-soft space-y-1">
-                    <p className="font-semibold text-ink">Author Note</p>
-                    <p>Delve Multi-Agent Research Platform • Verified Publication Stream</p>
-                  </div>
-                </div>
-              )}
-
-              {selectedFormat === 'mla' && (
-                <div className="mb-6 pb-4 border-b border-line text-xs text-ink-soft leading-relaxed">
-                  <div className="float-right text-ink-mute font-mono">Author 1</div>
-                  <p>Autonomous Multi-Agent Synthesis Engine</p>
-                  <p>Dr. Research Reviewer</p>
-                  <p>Department of Computational Intelligence</p>
-                  <p>October 2026</p>
-                </div>
-              )}
-
+              <p className="mb-6 pb-4 border-b border-line text-sm text-ink-mute">
+                AI-generated draft · Check claims against the original sources. Format selection applies to downloads.
+              </p>
               {/* Manuscript Text Article */}
               <article className={`paper-body paper-layout-${selectedFormat} w-full`}>
                 <ReactMarkdown 

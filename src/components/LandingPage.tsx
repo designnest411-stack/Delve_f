@@ -37,12 +37,12 @@ const PLATFORM_CAPABILITIES = [
   {
     icon: FlaskConical,
     title: 'Adversarial Proposer–Critic Review',
-    desc: 'Independent agents conduct multi-round peer deliberation to challenge unsupported claims, verify evidence, and strengthen rigor.',
+    desc: 'A second drafting step flags unsupported claims and gaps for review.',
   },
   {
     icon: ShieldCheck,
-    title: 'Automated Citation & DOI Verification',
-    desc: 'Resolves digital object identifiers, cross-references author metadata, and generates an evidence audit trail for every citation.',
+    title: 'Source and citation review',
+    desc: 'Inspect source metadata and citation links, then check each claim against the original paper.',
   },
   {
     icon: Sparkles,
@@ -52,20 +52,20 @@ const PLATFORM_CAPABILITIES = [
   {
     icon: Zap,
     title: 'Live Deliberation Stream',
-    desc: 'Observe agent reasoning, claim validation, search queries, and debate arguments live as the synthesis progresses.',
+    desc: 'Follow search progress, source counts, and drafting stages as they happen.',
   },
   {
     icon: FileText,
     title: 'Reference Paper Synthesis',
-    desc: 'Upload unpublished manuscripts or private documentation to ground synthesis directly in your source files.',
+    desc: 'Add PDFs you have permission to share. Relevant passages may be sent to the configured model provider.',
   },
 ];
 
 const ARCHITECTURE_METRICS = [
   { value: '8', label: 'Autonomous Agents', sub: 'Collaborative research pipeline' },
-  { value: '6', label: 'Academic Indexes', sub: 'Live repository connections' },
-  { value: '100%', label: 'Verified Citations', sub: 'Direct DOI cross-referencing' },
-  { value: '4+', label: 'Publication Standards', sub: 'IEEE, ACM, APA, MLA formats' },
+  { value: '4', label: 'Academic indexes', sub: 'arXiv, OpenAlex, Crossref and Semantic Scholar' },
+  { value: '2', label: 'Other sources', sub: 'GitHub and optional Tavily search' },
+  { value: '4', label: 'Draft styles', sub: 'IEEE, ACM, APA, MLA formats' },
 ];
 
 export function LandingPage({ onSignIn }: LandingPageProps) {
@@ -80,7 +80,7 @@ export function LandingPage({ onSignIn }: LandingPageProps) {
             </div>
             <div>
               <span className="font-semibold text-sm tracking-tight text-ink">ResearchAgent</span>
-              <span className="hidden sm:inline-block ml-2 text-[11px] text-ink-mute font-mono">v2.4</span>
+
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -113,7 +113,7 @@ export function LandingPage({ onSignIn }: LandingPageProps) {
 
             <p className="text-base sm:text-lg text-ink-soft max-w-2xl mx-auto mb-10 leading-relaxed font-normal">
               An orchestrated system of 8 specialized AI agents that retrieves primary academic literature,
-              conducts adversarial peer deliberation, validates citations, and authors structured manuscripts.
+              compares findings, and links draft citations to sources for your review.
             </p>
 
             <div className="flex items-center justify-center gap-3 flex-wrap">
@@ -207,7 +207,7 @@ export function LandingPage({ onSignIn }: LandingPageProps) {
               Engineered for Scientific Rigor
             </h2>
             <p className="mt-2 text-sm text-ink-soft leading-relaxed">
-              Every section, claim, and equation is audited through rigorous evidentiary benchmarks.
+              Check source links, equations, and claims against the original work before using a draft.
             </p>
           </div>
 
@@ -240,7 +240,7 @@ export function LandingPage({ onSignIn }: LandingPageProps) {
             </h2>
             <p className="text-sm text-ink-soft max-w-xl mx-auto mb-8 leading-relaxed">
               Authenticate to launch multi-agent research runs, track live deliberation feeds,
-              and export publication-ready PDF manuscripts with KaTeX math and verified citations.
+              and export research drafts with equations and linked references.
             </p>
             <button
               onClick={onSignIn}

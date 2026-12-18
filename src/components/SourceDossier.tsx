@@ -37,7 +37,7 @@ function formatSourceName(source: string): string {
 export function SourceDossier({ paper }: SourceDossierProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSource, setSelectedSource] = useState<string>('all');
-  const [onlyVerified, setOnlyVerified] = useState(false);
+  const [onlyComplete, setOnlyComplete] = useState(false);
   const [viewMode, setViewMode] = useState<'sources' | 'claims'>('sources');
 
   const bibliography = useMemo(() => {
@@ -47,11 +47,11 @@ export function SourceDossier({ paper }: SourceDossierProps) {
       title: String(item.title || 'Untitled Research Paper'),
       authors: String(item.authors || 'Authors not listed'),
       year: String(item.year || 'n.d.'),
-      url: String(item.url || ''),
+      url: /^https?:\/\//i.test(String(item.url || '')) ? String(item.url) : '',
       doi: String(item.doi || ''),
       source: String(item.source || 'academic_index'),
       confidence: typeof item.confidence === 'number' ? item.confidence : 0.85,
-      verified: Boolean(item.verified),
+      metadataComplete: Boolean(item.metadata_complete),
       citation_key: String(item.citation_key || ''),
     }));
   }, [paper?.bibliography]);
@@ -61,7 +61,6 @@ export function SourceDossier({ paper }: SourceDossierProps) {
       claim: String(c.claim || ''),
       paper_id: String(c.paper_id || ''),
       confidence: typeof c.confidence === 'number' ? c.confidence : 0.8,
-      verified: Boolean(c.verified),
     }));
   }, [paper?.claim_to_evidence_map]);
 
@@ -75,7 +74,7 @@ export function SourceDossier({ paper }: SourceDossierProps) {
 
   const filteredBibliography = useMemo(() => {
     return bibliography.filter((item) => {
-      if (onlyVerified && !item.verified) return false;
+      if (onlyComplete && !item.metadataComplete) return false;
       if (selectedSource !== 'all' && item.source.toLowerCase() !== selectedSource.toLowerCase()) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -87,10 +86,10 @@ export function SourceDossier({ paper }: SourceDossierProps) {
       }
       return true;
     });
-  }, [bibliography, searchQuery, selectedSource, onlyVerified]);
+  }, [bibliography, searchQuery, selectedSource, onlyComplete]);
 
   const totalSourcesCount = bibliography.length;
-  const verifiedCount = bibliography.filter((b) => b.verified).length;
+  const completeCount = bibliography.filter((b) => b.metadataComplete).length;
 
   if (totalSourcesCount === 0) {
     return (
@@ -99,7 +98,7 @@ export function SourceDossier({ paper }: SourceDossierProps) {
           <Database className="mx-auto mb-3 h-8 w-8 text-ink-mute opacity-50" />
           <h3 className="text-sm font-semibold mb-1 text-ink">No Research Sources Loaded</h3>
           <p className="text-xs text-ink-mute">
-            Sources and bibliographic verification records will appear here once research generation completes.
+            Sources and citation metadata will appear here once research generation completes.
           </p>
         </div>
       </div>
@@ -116,7 +115,7 @@ export function SourceDossier({ paper }: SourceDossierProps) {
             Retrieved Sources & Verification Trail
           </h2>
           <p className="text-xs text-ink-mute mt-1">
-            Examine primary studies retrieved from academic databases, resolved DOIs, and grounded claim linkages.
+            Review source records and follow links to check the claims in your draft.
           </p>
         </div>
 
@@ -152,15 +151,15 @@ export function SourceDossier({ paper }: SourceDossierProps) {
       {/* ── Metric Summary Row ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="card p-4">
-          <span className="mono-kicker text-xs">Total Cited</span>
+          <span className="mono-kicker text-xs">Bibliography</span>
           <div className="text-2xl font-bold font-mono text-ink mt-1">{totalSourcesCount}</div>
-          <div className="text-xs text-ink-mute mt-0.5">Primary literature</div>
+          <div className="text-xs text-ink-mute mt-0.5">Listed sources</div>
         </div>
 
         <div className="card p-4">
-          <span className="mono-kicker text-xs">Verified Citations</span>
-          <div className="text-2xl font-bold font-mono text-ok mt-1">{verifiedCount} / {totalSourcesCount}</div>
-          <div className="text-xs text-ink-mute mt-0.5">Matched to primary papers</div>
+          <span className="mono-kicker text-xs">Source metadata</span>
+          <div className="text-2xl font-bold font-mono text-ok mt-1">{completeCount} / {totalSourcesCount}</div>
+          <div className="text-xs text-ink-mute mt-0.5">Entries with complete metadata</div>
         </div>
 
         <div className="card p-4">
@@ -172,7 +171,7 @@ export function SourceDossier({ paper }: SourceDossierProps) {
         <div className="card p-4">
           <span className="mono-kicker text-xs">Evidence Links</span>
           <div className="text-2xl font-bold font-mono text-ink mt-1">{claimEvidenceMap.length}</div>
-          <div className="text-xs text-ink-mute mt-0.5">Grounded manuscript claims</div>
+          <div className="text-xs text-ink-mute mt-0.5">Links from text to sources</div>
         </div>
       </div>
 
@@ -205,16 +204,16 @@ export function SourceDossier({ paper }: SourceDossierProps) {
                 ))}
               </select>
 
-              {/* Verified Only Toggle */}
+              {/* Complete metadata Toggle */}
               <button
                 type="button"
-                onClick={() => setOnlyVerified((v) => !v)}
+                onClick={() => setOnlyComplete((v) => !v)}
                 className={`control-button text-xs py-1.5 px-2.5 ${
-                  onlyVerified ? 'border-emerald-300 bg-ok-subtle text-ok' : ''
+                  onlyComplete ? 'border-emerald-300 bg-ok-subtle text-ok' : ''
                 }`}
               >
-                <CheckCircle2 size={12} className={onlyVerified ? 'text-ok' : 'text-ink-mute'} />
-                Verified Only
+                <CheckCircle2 size={12} className={onlyComplete ? 'text-ok' : 'text-ink-mute'} />
+                Complete metadata
               </button>
             </div>
           </div>
@@ -223,7 +222,7 @@ export function SourceDossier({ paper }: SourceDossierProps) {
           <div className="space-y-2.5">
             {filteredBibliography.map((item) => {
               const doiUrl = item.doi
-                ? item.doi.startsWith('http')
+                ? /^https?:\/\//i.test(item.doi)
                   ? item.doi
                   : `https://doi.org/${item.doi}`
                 : item.url;
@@ -264,13 +263,13 @@ export function SourceDossier({ paper }: SourceDossierProps) {
                             {formatSourceName(item.source)}
                           </span>
 
-                          {item.verified ? (
+                          {item.metadataComplete ? (
                             <span className="badge badge-green">
-                              <CheckCircle2 size={10} /> Verified DOI
+                              <CheckCircle2 size={10} /> Metadata present
                             </span>
                           ) : (
                             <span className="badge">
-                              <AlertCircle size={10} className="text-ink-mute" /> Unindexed Web
+                              <AlertCircle size={10} className="text-ink-mute" /> Check metadata
                             </span>
                           )}
 
@@ -322,7 +321,7 @@ export function SourceDossier({ paper }: SourceDossierProps) {
               <ShieldCheck size={14} className="text-ok" /> Evidence-to-Claim Provenance Map
             </h4>
             <p className="text-[11px] text-ink-soft leading-relaxed">
-              Every factual assertion synthesized in the manuscript is tied to verified citation provenance to ensure empirical accountability.
+              These links are extracted from citations. Review each original source to confirm support.
             </p>
           </div>
 
@@ -338,7 +337,7 @@ export function SourceDossier({ paper }: SourceDossierProps) {
                   <div className="pt-2 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="badge badge-blue text-[10px]">
-                        Ref [{matchedPaper?.index || '1'}]: {matchedPaper?.title || 'Academic Reference'}
+                        {matchedPaper ? '[' + matchedPaper.index + '] ' + matchedPaper.title : 'Source unavailable'}
                       </span>
                       {matchedPaper?.source && (
                         <span className="text-[11px] text-ink-mute">

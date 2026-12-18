@@ -49,9 +49,9 @@ const PAPER_TYPES = [
 ] as const;
 
 const DEPTHS: Array<{ value: Depth; label: string; icon: typeof Zap; specs: string; est: string }> = [
-  { value: 'quick',    label: 'Quick Synthesis',   icon: Zap,        specs: '8–10 papers · 0 debate rounds', est: '~3–5 min' },
-  { value: 'standard', label: 'Standard Review',   icon: BookOpen,   specs: '12–15 papers · 1 debate round', est: '~6–8 min' },
-  { value: 'deep',     label: 'Deep Deliberation', icon: Microscope, specs: '15–20 papers · 2 debate rounds', est: '~10–14 min' },
+  { value: 'quick',    label: 'Quick Synthesis',   icon: Zap,        specs: 'Up to 8 papers · 0 debate rounds', est: '~3–5 min' },
+  { value: 'standard', label: 'Standard Review',   icon: BookOpen,   specs: 'Up to 12 papers · 1 debate round', est: '~6–8 min' },
+  { value: 'deep',     label: 'Deep Deliberation', icon: Microscope, specs: 'Up to 15 papers · 2 debate rounds', est: '~10–14 min' },
 ];
 
 const EXAMPLE_TOPICS = [
@@ -64,57 +64,82 @@ export default function App() {
   const [appView,     setAppView]     = useState<AppView>('landing');
   const [authSession, setAuthSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const reduceMotion = useReducedMotion();
-
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [topic,             setTopic]            = useState('');
-  const [isStarting,        setIsStarting]       = useState(false);
-  const [uploadedFileIds,   setUploadedFileIds]  = useState<string[]>([]);
-  const [polledComplete,    setPolledComplete]   = useState(false);
-  const [paperFormat,       setPaperFormat]      = useState('ieee');
-  const [paperType,         setPaperType]        = useState('experimental');
-  const [depth,             setDepth]            = useState<Depth>('deep');
-  const [sessionDetail,     setSessionDetail]    = useState<SessionDetail | null>(null);
-  const [actionError,       setActionError]      = useState<string | null>(null);
-  const [rightTab,          setRightTab]         = useState<RightTab>('paper');
-  const [paper,             setPaper]            = useState<PaperResult | null>(null);
-  const [mobileMenuOpen,    setMobileMenuOpen]   = useState(false);
-
-  const { isConnected, isPollingFallback, feedItems, isComplete, error, warning, sendStop, connect } = useWebSocket(currentSessionId);
-  const effectiveComplete = isComplete || polledComplete || sessionDetail?.status === 'complete';
-  const view: WorkView    = !currentSessionId ? 'idle' : effectiveComplete ? 'done' : 'running';
-  const isError           = Boolean(error) || sessionDetail?.status === 'error';
-  const isCancelled       = sessionDetail?.status === 'cancelled';
-  const activeTopic       = sessionDetail?.topic || topic || 'Research session';
-
   // Auth initialization
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setAuthSession(data.session);
-      setAuthLoading(false);
-      if (data.session) setAppView('app');
-    });
     const { data: listener } = supabase.auth.onAuthStateChange((_e, session) => {
       setAuthSession(session);
+      setAuthLoading(false);
       setAppView(session ? 'app' : 'landing');
     });
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-md bg-primary text-white flex items-center justify-center">
+            <Brain size={16} />
+          </div>
+          <span className="text-xs font-medium text-ink-mute">Initializing Delve…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (appView === 'landing') return <LandingPage onSignIn={() => setAppView('auth')} />;
+  if (appView === 'auth' || !authSession) return <AuthScreen />;
+
+  return <Workspace key={authSession.user.id} />;
+}
+
+function Workspace() {
+  const [id, select] = useState<string | null>(null);
+  return <ResearchSession key={id ?? 'new'} currentSessionId={id} setCurrentSessionId={select} />;
+}
+
+function ResearchSession({ currentSessionId, setCurrentSessionId }: {
+  currentSessionId: string | null;
+  setCurrentSessionId: (id: string | null) => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const [topic,             setTopic]            = useState('');
+  const [isStarting,        setIsStarting]       = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadedFileIds,   setUploadedFileIds]  = useState<string[]>([]);
+  const [paperFormat,       setPaperFormat]      = useState('ieee');
+  const [paperType,         setPaperType]        = useState('experimental');
+  const [depth,             setDepth]            = useState<Depth>('deep');
+  const [actionError,       setActionError]      = useState<string | null>(null);
+  const [rightTab,          setRightTab]         = useState<RightTab>('paper');
+  const [paper,             setPaper]            = useState<PaperResult | null>(null);
+  const [mobileMenuOpen,    setMobileMenuOpen]   = useState(false);
+
+  const { isConnected, isPollingFallback, feedItems, sessionDetail, warning, refresh } = useWebSocket(currentSessionId);
+  const effectiveComplete = sessionDetail?.status === 'complete';
+  const view: WorkView    = !currentSessionId ? 'idle' : effectiveComplete ? 'done' : 'running';
+  const isError           = sessionDetail?.status === 'error';
+  const isCancelled       = sessionDetail?.status === 'cancelled';
+  const activeTopic       = sessionDetail?.topic || topic || 'Research session';
+
   // Load paper when complete
   useEffect(() => {
-    if (effectiveComplete && currentSessionId) {
-      api.getPaper(currentSessionId).then(setPaper).catch(() => {});
-    }
+    if (!effectiveComplete || !currentSessionId) return;
+    const controller = new AbortController();
+    api.getPaper(currentSessionId, controller.signal)
+      .then(setPaper)
+      .catch(() => {
+        if (!controller.signal.aborted) setActionError('Could not load the manuscript. Reopen this session to retry.');
+      });
+    return () => controller.abort();
   }, [effectiveComplete, currentSessionId]);
 
   // ── Handlers ──
   const handleStart = async () => {
     const cleanedTopic = topic.trim();
-    if (!cleanedTopic) return;
+    if (isStarting || uploadBusy || !cleanedTopic) return;
     setIsStarting(true);
     setActionError(null);
-    setPolledComplete(false);
     setPaper(null);
     try {
       const result = await api.startResearchAdvanced({
@@ -134,37 +159,15 @@ export default function App() {
     }
   };
 
-  const handleNewSession = () => {
-    setCurrentSessionId(null);
-    setTopic('');
-    setUploadedFileIds([]);
-    setPolledComplete(false);
-    setSessionDetail(null);
-    setActionError(null);
-    setPaper(null);
-    setRightTab('paper');
-  };
-
-  const handleSelectSession = (sessionId: string | null) => {
-    if (!sessionId) return;
-    setCurrentSessionId(sessionId);
-    setPolledComplete(false);
-    setActionError(null);
-    setPaper(null);
-    api.getSessionDetail(sessionId).then(setSessionDetail).catch((err) => {
-      setActionError(err instanceof Error ? err.message : 'Could not load session');
-    });
-  };
+  const handleNewSession = () => setCurrentSessionId(null);
+  const handleSelectSession = (id: string | null) => setCurrentSessionId(id);
 
   const handleRetry = async () => {
     if (!currentSessionId) return;
-    setPolledComplete(false);
     setActionError(null);
     try {
       await api.retrySession(currentSessionId);
-      const detail = await api.getSessionDetail(currentSessionId);
-      setSessionDetail(detail);
-      connect();
+      refresh();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Retry failed');
     }
@@ -173,47 +176,9 @@ export default function App() {
   const handleCancel = async () => {
     if (!currentSessionId) return;
     setActionError(null);
-    sendStop();
-    try { await api.cancelSession(currentSessionId); }
+    try { await api.cancelSession(currentSessionId); refresh(); }
     catch (err) { setActionError(err instanceof Error ? err.message : 'Cancel failed'); }
   };
-
-  // Background Polling
-  useEffect(() => { setPolledComplete(false); }, [currentSessionId]);
-
-  useEffect(() => {
-    if (!currentSessionId) return;
-    const poll = () => {
-      Promise.all([api.getSessionStatus(currentSessionId), api.getSessionDetail(currentSessionId)])
-        .then(([status, detail]) => {
-          if (status?.status === 'complete') setPolledComplete(true);
-          setSessionDetail(detail);
-        })
-        .catch((err) => console.warn('Background polling check:', err));
-    };
-    poll();
-    const interval = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      poll();
-    }, effectiveComplete ? 60000 : (isConnected ? 30000 : 6000));
-    return () => clearInterval(interval);
-  }, [currentSessionId, effectiveComplete, isConnected]);
-
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-canvas">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-md bg-primary text-white flex items-center justify-center">
-            <Brain size={16} />
-          </div>
-          <span className="text-xs font-medium text-ink-mute">Initializing Delve…</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (appView === 'landing') return <LandingPage onSignIn={() => setAppView('auth')} />;
-  if (appView === 'auth' || !authSession) return <AuthScreen />;
 
   const viewMotion = reduceMotion
     ? { initial: false, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0 } }
@@ -406,7 +371,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleStart}
-                        disabled={isStarting || !topic.trim()}
+                        disabled={uploadBusy || isStarting || !topic.trim()}
                         className="control-button control-button-primary disabled:opacity-50 shrink-0 font-medium"
                         style={{ minHeight: 46, padding: '0 1.5rem', fontSize: '14px' }}
                       >
@@ -547,7 +512,7 @@ export default function App() {
                       <p className="block text-sm font-semibold text-ink mb-2">
                         Reference PDF Documents (Optional)
                       </p>
-                      <PdfUpload onFilesChange={setUploadedFileIds} />
+                      <PdfUpload onBusy={setUploadBusy} onFilesChange={setUploadedFileIds} />
                     </div>
                   </div>
                 </div>
@@ -562,8 +527,8 @@ export default function App() {
                   isConnected={isConnected}
                   isPollingFallback={isPollingFallback}
                   warning={warning}
-                  sessionError={actionError || error || sessionDetail?.error || null}
-                  onRetry={handleRetry}
+                  sessionError={actionError || sessionDetail?.error || null}
+                  onRetry={isError || isCancelled ? handleRetry : undefined}
                 />
               </motion.div>
             )}
@@ -602,7 +567,7 @@ export default function App() {
                   <AnimatePresence mode="wait">
                     {rightTab === 'paper' && (
                       <motion.div key="paper" {...viewMotion} className="h-full overflow-hidden">
-                        <PaperViewer sessionId={currentSessionId} isComplete={effectiveComplete} paper={paper} />
+                        <PaperViewer sessionId={currentSessionId} error={actionError} paper={paper} />
                       </motion.div>
                     )}
                     {rightTab === 'sources' && (

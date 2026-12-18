@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { supabase } from '../supabase';
-import type { Session, UserQuota } from '../types';
+import type { Session } from '../types';
 
 interface SidebarProps {
   currentSessionId: string | null;
@@ -43,35 +43,48 @@ function relativeTime(value?: string) {
 
 export function Sidebar({ currentSessionId, onSelectSession, onNewSession }: SidebarProps) {
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [quota, setQuota]       = useState<UserQuota | null>(null);
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [more, setMore] = useState(false);
   const [loading, setLoading]   = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError]           = useState<string | null>(null);
 
-  const fetchSessions = () => {
-    api.listSessions()
-      .then((data) => { setSessions(data.sessions || []); setError(null); })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Could not load sessions'))
-      .finally(() => setLoading(false));
-
-    api.getQuota()
-      .then(setQuota)
-      .catch(() => {});
-  };
-
   useEffect(() => {
-    fetchSessions();
-    const interval = setInterval(fetchSessions, 8000);
-    return () => clearInterval(interval);
-  }, []);
+    const controller = new AbortController();
+    let timer: number;
+    const load = async () => {
+      try {
+        const data = await api.listSessions(30, controller.signal, (page - 1) * 30);
+        if (controller.signal.aborted) return;
+        if (page > 1 && data.sessions.length === 0) {
+          setPage(page - 1);
+          return;
+        }
+        setSessions(data.sessions);
+        setMore(data.has_more);
+        setError(null);
+        if (data.sessions.some((s: Session) => ['queued', 'running'].includes(s.status))) {
+          timer = window.setTimeout(load, 15000);
+        }
+      } catch {
+        if (!controller.signal.aborted) setError('Could not load sessions');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [currentSessionId, page, revision]);
 
   const handleDelete = async (sessionId: string) => {
+    if (!window.confirm('Delete this research session and its manuscript? Uploaded PDFs are managed separately.')) return;
     setDeletingId(sessionId);
     setError(null);
     try {
       await api.deleteSession(sessionId);
       if (currentSessionId === sessionId) onNewSession();
-      fetchSessions();
+      setRevision(value => value + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
@@ -103,16 +116,6 @@ export function Sidebar({ currentSessionId, onSelectSession, onNewSession }: Sid
           <span>New Research</span>
         </button>
 
-        {quota && (
-          <div className="mt-3 flex items-center justify-between text-xs px-2.5 py-1.5 rounded border border-line bg-surface-subtle">
-            <span className="mono-kicker text-[11px]">Plan</span>
-            <span className="font-mono text-xs font-medium text-ink-soft">
-              {quota.unlimited
-                ? `${sessions.length} ${sessions.length === 1 ? 'paper' : 'papers'} · Unlimited`
-                : `${quota.papers_remaining} ${quota.papers_remaining === 1 ? 'paper' : 'papers'} left`}
-            </span>
-          </div>
-        )}
       </div>
 
       {/* ── Error Banner ── */}
@@ -148,23 +151,28 @@ export function Sidebar({ currentSessionId, onSelectSession, onNewSession }: Sid
                 return (
                   <div
                     key={session.session_id}
-                    onClick={() => onSelectSession(session.session_id)}
                     className={`group relative flex items-center gap-2.5 rounded px-2.5 py-2 transition-colors cursor-pointer border ${
                       selected
                         ? 'bg-surface-subtle border-line-strong text-ink font-semibold shadow-xs'
                         : 'border-transparent text-ink-soft hover:bg-surface-subtle hover:text-ink'
                     }`}
                   >
-                    <StatusIcon status={session.status} />
-
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium leading-snug">
-                        {session.topic}
-                      </p>
-                      <span className="text-xs text-ink-mute font-mono block mt-0.5">
-                        {relativeTime(session.updated_at)}
+                    <button
+                      type="button"
+                      className="flex flex-1 min-w-0 gap-2 items-center text-left"
+                      aria-current={selected || undefined}
+                      onClick={() => onSelectSession(session.session_id)}
+                    >
+                      <StatusIcon status={session.status} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium leading-snug">
+                          {session.topic}
+                        </span>
+                        <span className="text-xs text-ink-mute font-mono block mt-0.5">
+                          {relativeTime(session.updated_at)}
+                        </span>
                       </span>
-                    </div>
+                    </button>
 
                     <button
                       type="button"
@@ -172,8 +180,8 @@ export function Sidebar({ currentSessionId, onSelectSession, onNewSession }: Sid
                         e.stopPropagation();
                         void handleDelete(session.session_id);
                       }}
-                      disabled={session.status === 'running' || deletingId === session.session_id}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-canvas text-ink-mute hover:text-err disabled:opacity-0"
+                      disabled={['queued', 'running'].includes(session.status) || deletingId === session.session_id}
+                      className="opacity-70 focus-visible:opacity-100 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-canvas text-ink-mute hover:text-err disabled:opacity-0"
                       aria-label={`Delete ${session.topic}`}
                     >
                       <Trash2 size={13} />
@@ -182,6 +190,10 @@ export function Sidebar({ currentSessionId, onSelectSession, onNewSession }: Sid
                 );
               })}
             </AnimatePresence>
+            <div className="flex justify-between pt-2">
+              {page > 1 && <button className="control-button" onClick={() => setPage(page - 1)}>Newer</button>}
+              {more && <button className="control-button" onClick={() => setPage(page + 1)}>Older</button>}
+            </div>
           </nav>
         )}
       </div>
