@@ -21,6 +21,8 @@
     "vite": "^8.4.4"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
     "@supabase/supabase-js": "^2.112.3",
     "framer-motion": "^12.38.0",
     "katex": "^0.19.1",
